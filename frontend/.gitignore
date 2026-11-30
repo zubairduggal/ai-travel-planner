@@ -23,11 +23,25 @@ migrate_working_dir/
 # is commented out by default.
 #.vscode/
 
+# Secrets & Keys
+.env
+.env.*
+*.pem
+*.key
+*.jks
+*.keystore
+key.properties
+google-services.json
+GoogleService-Info.plist
+*firebase-adminsdk*.json
+serviceAccountKey.json
+
 # Flutter/Dart/Pub related
 **/doc/api/
 **/ios/Flutter/.last_build_id
 macos/Flutter/GeneratedPluginRegistrant.swift
 .dart_tool/
+.flutter-plugins
 .flutter-plugins-dependencies
 .pub-cache/
 .pub/

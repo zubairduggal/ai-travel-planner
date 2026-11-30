@@ -1,16 +1,30 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+
+# Credentials & Keys
+*.pem
+*.key
+*.jks
+*.keystore
+key.properties
+serviceAccountKey.json
+*firebase-adminsdk*.json
+
 # Virtual environment
 .venv/
 venv/
 
-# Secrets
-.env
-
 # Python cache / build
 __pycache__/
 *.py[cod]
+*.pyc
 *.egg-info/
 build/
 dist/
+*.db
+*.sqlite3
 
 # Test / coverage artifacts
 .pytest_cache/

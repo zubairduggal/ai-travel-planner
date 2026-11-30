@@ -1,32 +1,69 @@
-# Secrets
+# Environment & Secrets
 .env
+.env.*
 **/.env
+**/.env.*
 !.env.example
 !**/.env.example
+
+# Credentials & Key Stores
+*.pem
+*.key
+*.jks
+*.keystore
+key.properties
+**/key.properties
+google-services.json
+**/google-services.json
+GoogleService-Info.plist
+**/GoogleService-Info.plist
+*firebase-adminsdk*.json
+**/*firebase-adminsdk*.json
+serviceAccountKey.json
+**/serviceAccountKey.json
 
 # Python / Backend
 .venv/
 venv/
+**/__pycache__/
 __pycache__/
 *.py[cod]
+*.pyc
 *.egg-info/
 .pytest_cache/
+**/.pytest_cache/
 .coverage
 htmlcov/
 .cache/
+**/.cache/
+*.db
+*.sqlite3
 
-# Flutter / Dart build artifacts
-frontend/build/
-frontend/.dart_tool/
+# Flutter & Dart Build Artifacts
+build/
+**/build/
+.dart_tool/
+**/.dart_tool/
+.flutter-plugins
+**/.flutter-plugins
+.flutter-plugins-dependencies
+**/.flutter-plugins-dependencies
 frontend/macos/Flutter/GeneratedPluginRegistrant.swift
 
 # Local verification screenshots & scratch scripts
 ui_redesign_screenshots/
 comparison_feature_screenshots/
 run_phase4_e2e.py
+PROJECT_AUDIT_HANDOVER_REPORT.md
 
-# IDE & OS
+# IDE & Operating System
 .vscode/
+**/.vscode/
 .idea/
+**/.idea/
+*.iml
+**/*.iml
 .DS_Store
+**/.DS_Store
 Thumbs.db
+**/Thumbs.db
