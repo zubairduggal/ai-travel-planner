@@ -18,14 +18,20 @@ logger = logging.getLogger(__name__)
 
 
 def get_client_identifier(request: Request) -> str:
-    """Identify the caller by client IP (or trusted X-Forwarded-For IP).
-
-    Client-supplied headers like X-User-Id are never trusted for rate limiting
-    because any attacker could rotate them to bypass daily limits.
-    X-Forwarded-For is only consulted when `TRUST_PROXY_HEADERS=true` and is
-    validated as a real IP address.
-    """
+    """Identify the caller by Firebase UID (when Bearer token is valid) or IP."""
     settings = get_settings()
+    auth_header = request.headers.get("Authorization")
+    if settings.firebase_auth_enabled and auth_header and auth_header.startswith("Bearer "):
+        token = auth_header.removeprefix("Bearer ").strip()
+        if token:
+            try:
+                decoded = _verify_firebase_token(token, project_id=settings.firebase_project_id)
+                uid = decoded.get("uid")
+                if uid:
+                    return f"firebase:{uid}"
+            except UnauthorizedError:
+                pass
+
     if settings.trust_proxy_headers:
         forwarded = request.headers.get("X-Forwarded-For")
         if forwarded:

@@ -66,7 +66,7 @@ class Settings(BaseSettings):
     cache_ttl_seconds: int = Field(default=86400, ge=0)
 
     # --- Rate Limiting & API Key Security (M4) ---
-    rate_limit_itinerary: str = "5/day"
+    rate_limit_itinerary: str = "15/day"
     rate_limit_regenerate_slot: str = "20/day"
     rate_limit_weather: str = "60/hour"
     rate_limit_storage_uri: str = "memory://"

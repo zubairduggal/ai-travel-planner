@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import '../core/constants/api_constants.dart';
 import '../models/activity_model.dart';
@@ -42,22 +43,68 @@ class ApiService {
     Dio? dio,
     String? baseUrl,
     String? apiKey,
-  }) : _dio = dio ??
-            Dio(
-              BaseOptions(
-                baseUrl: baseUrl ?? ApiConstants.baseUrl,
-                connectTimeout: ApiConstants.connectTimeout,
-                receiveTimeout: ApiConstants.receiveTimeout,
-                headers: {
-                  'Content-Type': 'application/json',
-                  'Accept': 'application/json',
-                  if ((apiKey ?? ApiConstants.apiKey).isNotEmpty)
-                    'X-API-Key': apiKey ?? ApiConstants.apiKey,
-                },
-              ),
-            );
+    Future<String?> Function({bool forceRefresh})? tokenProvider,
+  }) : _tokenProvider = tokenProvider ?? _defaultTokenProvider {
+    _dio = dio ??
+        Dio(
+          BaseOptions(
+            baseUrl: baseUrl ?? ApiConstants.baseUrl,
+            connectTimeout: ApiConstants.connectTimeout,
+            receiveTimeout: ApiConstants.receiveTimeout,
+            headers: {
+              'Content-Type': 'application/json',
+              'Accept': 'application/json',
+              if ((apiKey ?? ApiConstants.apiKey).isNotEmpty)
+                'X-API-Key': apiKey ?? ApiConstants.apiKey,
+            },
+          ),
+        );
 
-  final Dio _dio;
+    _dio.interceptors.add(
+      InterceptorsWrapper(
+        onRequest: (options, handler) async {
+          if (!options.path.endsWith(ApiConstants.healthEndpoint)) {
+            final token = await _tokenProvider(forceRefresh: false);
+            if (token != null && token.isNotEmpty) {
+              options.headers['Authorization'] = 'Bearer $token';
+            }
+          }
+          handler.next(options);
+        },
+        onError: (err, handler) async {
+          final status = err.response?.statusCode;
+          final alreadyRetried = err.requestOptions.extra['_retried401'] == true;
+          final isHealth =
+              err.requestOptions.path.endsWith(ApiConstants.healthEndpoint);
+          if (status == 401 && !alreadyRetried && !isHealth) {
+            final refreshed = await _tokenProvider(forceRefresh: true);
+            if (refreshed != null && refreshed.isNotEmpty) {
+              err.requestOptions.extra['_retried401'] = true;
+              err.requestOptions.headers['Authorization'] = 'Bearer $refreshed';
+              try {
+                final retryResponse = await _dio.fetch(err.requestOptions);
+                return handler.resolve(retryResponse);
+              } on DioException catch (retryErr) {
+                return handler.next(retryErr);
+              }
+            }
+          }
+          handler.next(err);
+        },
+      ),
+    );
+  }
+
+  late final Dio _dio;
+  final Future<String?> Function({bool forceRefresh}) _tokenProvider;
+
+  static Future<String?> _defaultTokenProvider({bool forceRefresh = false}) async {
+    try {
+      return await FirebaseAuth.instance.currentUser?.getIdToken(forceRefresh);
+    } catch (_) {
+      return null;
+    }
+  }
 
   /// Checks `GET /api/v1/health` and returns true when server status is "ok".
   Future<bool> checkHealth() async {

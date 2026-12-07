@@ -32,6 +32,7 @@ flutter run --dart-define=API_BASE_URL=http://127.0.0.1:8000
 
 ## Deployment
 - **Backend (Render):** Use root `render.yaml` (`uvicorn app.main:app --host 0.0.0.0 --port $PORT`).
+  - To enable Firebase Auth on Render: set `FIREBASE_AUTH_ENABLED=true`, `FIREBASE_PROJECT_ID=<your-project-id>`, upload your Firebase service-account JSON as a Render **Secret File** at `/etc/secrets/firebase-service-account.json`, and set `GOOGLE_APPLICATION_CREDENTIALS=/etc/secrets/firebase-service-account.json`.
 - **Frontend (Vercel):** Build with `flutter build web --release --dart-define=API_BASE_URL=https://your-backend.onrender.com` and deploy `frontend/build/web` (configured with `frontend/vercel.json`).
 
 ## Reports

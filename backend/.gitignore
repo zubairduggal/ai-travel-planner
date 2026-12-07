@@ -4,6 +4,9 @@ venv/
 
 # Secrets
 .env
+.env.*
+*firebase-adminsdk*.json
+service-account*.json
 
 # Python cache / build
 __pycache__/

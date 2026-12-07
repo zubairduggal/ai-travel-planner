@@ -116,3 +116,46 @@ def test_geocoding_failure_returns_unverified_activity():
     with patch.object(svc, "geocode_place", side_effect=httpx.HTTPError("timeout")):
         result = asyncio.run(svc.geocode_place("Unknown Place")) if False else None
     assert result is None
+
+
+def test_gemini_fallback_model_used_on_primary_failure():
+    """AIEngine falls back to gemini_fallback_model when primary model fails."""
+    import asyncio
+    from app.models.request_schemas import TripRequestSchema
+    from app.services.ai_engine import AIEngine
+
+    settings = Settings(
+        gemini_api_key="test-key",
+        gemini_model="gemini-3.5-flash-lite",
+        gemini_fallback_model="gemini-3.8-flash",
+        gemini_max_retries=0,
+    )
+    valid_json = (
+        '{"trip_id":"t1","destination":"Islamabad","duration_days":1,'
+        '"currency":"USD","total_estimated_cost":20.0,"days":[],"distance_warnings":[]}'
+    )
+    calls = []
+
+    async def fake_generate(*, model, contents, config):
+        calls.append(model)
+        if model == "gemini-3.5-flash-lite":
+            raise RuntimeError("503 primary overloaded")
+        resp = MagicMock()
+        resp.text = valid_json
+        return resp
+
+    mock_client = MagicMock()
+    mock_client.aio.models.generate_content = fake_generate
+    engine = AIEngine(settings=settings, client=mock_client)
+    trip = TripRequestSchema(
+        destination="Islamabad",
+        duration_days=1,
+        budget=100,
+        currency="USD",
+        travel_style="moderate",
+        interests=["nature"],
+    )
+    result = asyncio.run(engine.generate_itinerary(trip))
+    assert result.destination == "Islamabad"
+    assert calls == ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
+
