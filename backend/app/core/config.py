@@ -26,7 +26,9 @@ class Settings(BaseSettings):
     debug: bool = False
     api_v1_prefix: str = "/api/v1"
     # Restrict origins in production (comma-separated or JSON array via env).
-    cors_allow_origins: list[str] = Field(default_factory=lambda: ["*"])
+    cors_allow_origins: list[str] = Field(
+        default_factory=lambda: ["http://localhost:3000", "http://127.0.0.1:8000"]
+    )
 
     # --- Gemini (M2) ---
     gemini_api_key: str | None = None
