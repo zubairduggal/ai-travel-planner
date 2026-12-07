@@ -21,11 +21,17 @@ def get_client_identifier(request: Request) -> str:
     """Identify the caller by Firebase UID (when Bearer token is valid) or IP."""
     settings = get_settings()
     auth_header = request.headers.get("Authorization")
-    if settings.firebase_auth_enabled and auth_header and auth_header.startswith("Bearer "):
+    if (
+        settings.firebase_auth_enabled
+        and auth_header
+        and auth_header.startswith("Bearer ")
+    ):
         token = auth_header.removeprefix("Bearer ").strip()
         if token:
             try:
-                decoded = _verify_firebase_token(token, project_id=settings.firebase_project_id)
+                decoded = _verify_firebase_token(
+                    token, project_id=settings.firebase_project_id
+                )
                 uid = decoded.get("uid")
                 if uid:
                     return f"firebase:{uid}"
@@ -63,7 +69,8 @@ def _resolve_rate_limit_storage() -> str:
     if os.environ.get("REDIS_URL"):
         return settings.redis_url
     logger.warning(
-        "Rate limiter using in-memory storage (memory://); limits will reset on restart."
+        "Rate limiter using in-memory storage (memory://); "
+        "limits will reset on restart."
     )
     return "memory://"
 
@@ -103,7 +110,9 @@ def _verify_firebase_token(token: str, project_id: str | None = None) -> dict:
         import firebase_admin
         from firebase_admin import auth as firebase_auth
     except ImportError as exc:
-        raise UnauthorizedError("Firebase auth is enabled but firebase-admin is not installed.") from exc
+        raise UnauthorizedError(
+            "Firebase auth is enabled but firebase-admin is not installed."
+        ) from exc
 
     if not firebase_admin._apps:
         options = {"projectId": project_id} if project_id else None

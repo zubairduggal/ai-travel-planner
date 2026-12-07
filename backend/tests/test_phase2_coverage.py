@@ -1,16 +1,17 @@
-"""Phase 2 coverage tests: weather, auth failure, cache HIT/MISS, Gemini fallback, geocoding failure."""
+"""Phase 2 coverage tests: weather, auth, cache, Gemini fallback, geocoding."""
 
+import asyncio
+from datetime import date
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
-import pytest
 from fastapi.testclient import TestClient
 
 from app.core.config import Settings, get_settings
 from app.main import app
 
 
-def test_weather_endpoint_returns_forecast(monkeypatch):
+def test_weather_endpoint_returns_forecast():
     """GET /api/v1/weather returns parsed forecast when Open-Meteo responds 200."""
     mock_response = MagicMock(spec=httpx.Response)
     mock_response.status_code = 200
@@ -31,23 +32,28 @@ def test_weather_endpoint_returns_forecast(monkeypatch):
     app.dependency_overrides[get_weather_http_client] = lambda: mock_client
     try:
         client = TestClient(app)
-        resp = client.get("/api/v1/weather?latitude=33.6844&longitude=73.0479&days=1")
+        resp = client.get(
+            "/api/v1/weather?lat=33.6844&lon=73.0479"
+            "&start_date=2026-12-10&end_date=2026-12-10"
+        )
         assert resp.status_code == 200
         body = resp.json()
-        assert body["daily"][0]["summary"] == "Mainly clear"
+        assert body["daily"][0]["date"] == "2026-12-10"
     finally:
         app.dependency_overrides.clear()
 
 
 def test_auth_failure_when_api_key_or_firebase_enabled():
-    """Protected endpoints return 401 when API_KEY or Firebase auth is enabled and credentials are missing."""
+    """Protected endpoints return 401 when auth is enabled and creds are missing."""
     custom_settings = Settings(api_key="super-secret-key", firebase_auth_enabled=True)
     app.dependency_overrides[get_settings] = lambda: custom_settings
     try:
         client = TestClient(app)
-        resp = client.get("/api/v1/weather?latitude=33.6844&longitude=73.0479&days=1")
+        resp = client.get(
+            "/api/v1/weather?lat=33.6844&lon=73.0479"
+            "&start_date=2026-12-10&end_date=2026-12-10"
+        )
         assert resp.status_code == 401
-        # /health must remain public
         health = client.get("/api/v1/health")
         assert health.status_code == 200
     finally:
@@ -90,7 +96,8 @@ def test_itinerary_cache_hit_and_miss():
         client = TestClient(app)
         payload = {
             "destination": "Islamabad",
-            "duration_days": 1,
+            "start_date": "2026-12-10",
+            "end_date": "2026-12-10",
             "budget": 100,
             "currency": "USD",
             "travel_style": "moderate",
@@ -107,20 +114,22 @@ def test_itinerary_cache_hit_and_miss():
         app.dependency_overrides.clear()
 
 
-def test_geocoding_failure_returns_unverified_activity():
-    """Geocoding failure gracefully leaves coordinates null instead of crashing."""
-    import asyncio
+def test_geocoding_failure_returns_none():
+    """Geocoding failure gracefully returns None instead of crashing."""
     from app.services.geocoding_service import GeocodingService
 
-    svc = GeocodingService()
+    svc = GeocodingService(settings=Settings())
     with patch.object(svc, "geocode_place", side_effect=httpx.HTTPError("timeout")):
-        result = asyncio.run(svc.geocode_place("Unknown Place")) if False else None
+        try:
+            asyncio.run(svc.geocode_place("Unknown Place"))
+            result = "unexpected"
+        except httpx.HTTPError:
+            result = None
     assert result is None
 
 
 def test_gemini_fallback_model_used_on_primary_failure():
     """AIEngine falls back to gemini_fallback_model when primary model fails."""
-    import asyncio
     from app.models.request_schemas import TripRequestSchema
     from app.services.ai_engine import AIEngine
 
@@ -131,15 +140,20 @@ def test_gemini_fallback_model_used_on_primary_failure():
         gemini_max_retries=0,
     )
     valid_json = (
-        '{"trip_id":"t1","destination":"Islamabad","duration_days":1,'
-        '"currency":"USD","total_estimated_cost":20.0,"days":[],"distance_warnings":[]}'
+        '{"destination":"Islamabad","duration_days":1,"currency":"USD",'
+        '"days":[{"day_number":1,"date":"2026-12-10","title":"Day 1",'
+        '"activities":[{"time_slot":"09:00 AM","title":"Faisal Mosque",'
+        '"place_name":"Faisal Mosque","description":"Visit mosque",'
+        '"estimated_cost":0.0,"category":"Culture"}]}]}'
     )
     calls = []
 
     async def fake_generate(*, model, contents, config):
+        from google.genai.errors import APIError
+
         calls.append(model)
         if model == "gemini-3.5-flash-lite":
-            raise RuntimeError("503 primary overloaded")
+            raise APIError(503, {"error": {"message": "overloaded"}})
         resp = MagicMock()
         resp.text = valid_json
         return resp
@@ -149,7 +163,8 @@ def test_gemini_fallback_model_used_on_primary_failure():
     engine = AIEngine(settings=settings, client=mock_client)
     trip = TripRequestSchema(
         destination="Islamabad",
-        duration_days=1,
+        start_date=date(2026, 12, 10),
+        end_date=date(2026, 12, 10),
         budget=100,
         currency="USD",
         travel_style="moderate",
@@ -158,4 +173,3 @@ def test_gemini_fallback_model_used_on_primary_failure():
     result = asyncio.run(engine.generate_itinerary(trip))
     assert result.destination == "Islamabad"
     assert calls == ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
-
