@@ -1,3 +1,6 @@
+@Tags(['e2e'])
+library;
+
 import 'dart:io';
 
 import 'package:ai_travel_planner/models/trip_model.dart';
