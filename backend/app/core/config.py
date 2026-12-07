@@ -74,6 +74,9 @@ class Settings(BaseSettings):
     trust_proxy_headers: bool = False
     # Optional API key for X-API-Key header auth (strongly recommended in prod).
     api_key: str | None = None
+    # Optional Firebase Auth ID token verification.
+    firebase_auth_enabled: bool = False
+    firebase_project_id: str | None = None
 
     @field_validator("nominatim_base_url", "weather_base_url")
     @classmethod
