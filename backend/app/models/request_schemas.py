@@ -169,3 +169,20 @@ class RegenerateSlotRequestSchema(BaseModel):
                 f"{MAX_TITLE_LENGTH} characters"
             )
         return cleaned
+
+
+class RegenerateDayRequestSchema(BaseModel):
+    """Payload for `POST /api/v1/itinerary/regenerate-day`."""
+
+    model_config = ConfigDict(str_strip_whitespace=True)
+
+    destination: str = Field(..., min_length=1, max_length=200)
+    day_number: int = Field(..., ge=1, le=MAX_TRIP_DURATION_DAYS)
+    date: date
+    budget: float = Field(..., gt=0, le=MAX_BUDGET, allow_inf_nan=False)
+    currency: str = Field(..., min_length=3, max_length=3)
+    interests: list[str] = Field(..., min_length=1, max_length=MAX_INTERESTS_COUNT)
+    travel_style: str = Field(..., min_length=1, max_length=50)
+    existing_titles: list[str] = Field(
+        default_factory=list, max_length=MAX_EXISTING_TITLES_COUNT
+    )

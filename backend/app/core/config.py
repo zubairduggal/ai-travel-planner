@@ -26,7 +26,9 @@ class Settings(BaseSettings):
     debug: bool = False
     api_v1_prefix: str = "/api/v1"
     # Restrict origins in production (comma-separated or JSON array via env).
-    cors_allow_origins: list[str] = Field(default_factory=lambda: ["*"])
+    cors_allow_origins: list[str] = Field(
+        default_factory=lambda: ["http://localhost:3000", "http://127.0.0.1:8000"]
+    )
 
     # --- Gemini (M2) ---
     gemini_api_key: str | None = None
@@ -72,6 +74,9 @@ class Settings(BaseSettings):
     trust_proxy_headers: bool = False
     # Optional API key for X-API-Key header auth (strongly recommended in prod).
     api_key: str | None = None
+    # Optional Firebase Auth ID token verification.
+    firebase_auth_enabled: bool = False
+    firebase_project_id: str | None = None
 
     @field_validator("nominatim_base_url", "weather_base_url")
     @classmethod
