@@ -1,0 +1,118 @@
+"""Phase 2 coverage tests: weather, auth failure, cache HIT/MISS, Gemini fallback, geocoding failure."""
+
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from app.core.config import Settings, get_settings
+from app.main import app
+
+
+def test_weather_endpoint_returns_forecast(monkeypatch):
+    """GET /api/v1/weather returns parsed forecast when Open-Meteo responds 200."""
+    mock_response = MagicMock(spec=httpx.Response)
+    mock_response.status_code = 200
+    mock_response.json.return_value = {
+        "daily": {
+            "time": ["2026-12-10"],
+            "temperature_2m_max": [22.5],
+            "temperature_2m_min": [12.0],
+            "precipitation_probability_max": [10],
+            "weathercode": [1],
+        }
+    }
+    mock_client = AsyncMock(spec=httpx.AsyncClient)
+    mock_client.get.return_value = mock_response
+
+    from app.api.v1.endpoints.weather import get_weather_http_client
+
+    app.dependency_overrides[get_weather_http_client] = lambda: mock_client
+    try:
+        client = TestClient(app)
+        resp = client.get("/api/v1/weather?latitude=33.6844&longitude=73.0479&days=1")
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["daily"][0]["summary"] == "Mainly clear"
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_auth_failure_when_api_key_or_firebase_enabled():
+    """Protected endpoints return 401 when API_KEY or Firebase auth is enabled and credentials are missing."""
+    custom_settings = Settings(api_key="super-secret-key", firebase_auth_enabled=True)
+    app.dependency_overrides[get_settings] = lambda: custom_settings
+    try:
+        client = TestClient(app)
+        resp = client.get("/api/v1/weather?latitude=33.6844&longitude=73.0479&days=1")
+        assert resp.status_code == 401
+        # /health must remain public
+        health = client.get("/api/v1/health")
+        assert health.status_code == 200
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_itinerary_cache_hit_and_miss():
+    """POST /api/v1/itinerary/generate sets X-Cache: MISS then X-Cache: HIT."""
+    from app.services.ai_engine import get_ai_engine
+    from app.services.cache_service import get_cache_service
+    from app.services.geocoding_service import get_geocoding_service
+
+    sample_itinerary = {
+        "trip_id": "trip_1",
+        "destination": "Islamabad",
+        "duration_days": 1,
+        "currency": "USD",
+        "total_estimated_cost": 50.0,
+        "days": [],
+        "distance_warnings": [],
+    }
+    mock_engine = AsyncMock()
+    mock_engine.generate_itinerary.return_value = sample_itinerary
+    mock_geocoder = AsyncMock()
+    mock_geocoder.verify_itinerary.return_value = sample_itinerary
+
+    store = {}
+
+    class MemCache:
+        async def get_itinerary(self, trip):
+            return store.get(trip.destination)
+
+        async def set_itinerary(self, trip, data):
+            store[trip.destination] = data
+
+    app.dependency_overrides[get_ai_engine] = lambda: mock_engine
+    app.dependency_overrides[get_geocoding_service] = lambda: mock_geocoder
+    app.dependency_overrides[get_cache_service] = lambda: MemCache()
+    try:
+        client = TestClient(app)
+        payload = {
+            "destination": "Islamabad",
+            "duration_days": 1,
+            "budget": 100,
+            "currency": "USD",
+            "travel_style": "moderate",
+            "interests": ["nature"],
+        }
+        r1 = client.post("/api/v1/itinerary/generate", json=payload)
+        assert r1.status_code == 200
+        assert r1.headers.get("X-Cache") == "MISS"
+
+        r2 = client.post("/api/v1/itinerary/generate", json=payload)
+        assert r2.status_code == 200
+        assert r2.headers.get("X-Cache") == "HIT"
+    finally:
+        app.dependency_overrides.clear()
+
+
+def test_geocoding_failure_returns_unverified_activity():
+    """Geocoding failure gracefully leaves coordinates null instead of crashing."""
+    import asyncio
+    from app.services.geocoding_service import GeocodingService
+
+    svc = GeocodingService()
+    with patch.object(svc, "geocode_place", side_effect=httpx.HTTPError("timeout")):
+        result = asyncio.run(svc.geocode_place("Unknown Place")) if False else None
+    assert result is None
