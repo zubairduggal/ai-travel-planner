@@ -173,3 +173,51 @@ def test_gemini_fallback_model_used_on_primary_failure():
     result = asyncio.run(engine.generate_itinerary(trip))
     assert result.destination == "Islamabad"
     assert calls == ["gemini-3.5-flash-lite", "gemini-3.8-flash"]
+
+
+def test_regenerate_day_endpoint():
+    """POST /api/v1/itinerary/regenerate-day returns a single verified DayPlan."""
+    from app.models.response_schemas import DayPlanSchema, TripItineraryResponseSchema
+    from app.services.ai_engine import get_ai_engine
+    from app.services.geocoding_service import get_geocoding_service
+
+    sample_day = DayPlanSchema(
+        day_number=1,
+        title="Nature Day",
+        activities=[],
+    )
+    sample_trip = TripItineraryResponseSchema(
+        trip_id="t1",
+        destination="Islamabad",
+        duration_days=1,
+        currency="USD",
+        total_estimated_cost=0.0,
+        days=[sample_day],
+        distance_warnings=[],
+    )
+    mock_engine = AsyncMock()
+    mock_engine.generate_itinerary.return_value = sample_trip
+    mock_geocoder = AsyncMock()
+    mock_geocoder.verify_itinerary.return_value = sample_trip
+
+    app.dependency_overrides[get_ai_engine] = lambda: mock_engine
+    app.dependency_overrides[get_geocoding_service] = lambda: mock_geocoder
+    try:
+        client = TestClient(app)
+        resp = client.post(
+            "/api/v1/itinerary/regenerate-day",
+            json={
+                "destination": "Islamabad",
+                "day_number": 3,
+                "date": "2026-12-12",
+                "budget": 100,
+                "currency": "USD",
+                "interests": ["nature"],
+                "travel_style": "moderate",
+            },
+        )
+        assert resp.status_code == 200
+        body = resp.json()
+        assert body["day_number"] == 3
+    finally:
+        app.dependency_overrides.clear()

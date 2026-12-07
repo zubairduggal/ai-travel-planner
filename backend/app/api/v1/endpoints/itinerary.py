@@ -8,9 +8,14 @@ from app.core.security import (
     limiter,
     verify_api_key,
 )
-from app.models.request_schemas import RegenerateSlotRequestSchema, TripRequestSchema
+from app.models.request_schemas import (
+    RegenerateDayRequestSchema,
+    RegenerateSlotRequestSchema,
+    TripRequestSchema,
+)
 from app.models.response_schemas import (
     ActivitySchema,
+    DayPlanSchema,
     ErrorResponseSchema,
     TripItineraryResponseSchema,
 )
@@ -85,3 +90,34 @@ async def regenerate_slot(
     return await geocoder.verify_activity(
         activity, destination=slot_request.destination, viewbox=dest_viewbox
     )
+
+
+@router.post(
+    "/regenerate-day",
+    response_model=DayPlanSchema,
+    responses=_ERRORS,
+    dependencies=[Depends(verify_api_key)],
+    summary="Regenerate a single day of an itinerary",
+)
+@limiter.limit(_regenerate_slot_rate_limit)
+async def regenerate_day(
+    request: Request,
+    day_request: RegenerateDayRequestSchema,
+    engine: AIEngine = Depends(get_ai_engine),
+    geocoder: GeocodingService = Depends(get_geocoding_service),
+) -> DayPlanSchema:
+    """Replace all activities for a single day without regenerating the full trip."""
+    trip_req = TripRequestSchema(
+        destination=day_request.destination,
+        start_date=day_request.date,
+        end_date=day_request.date,
+        budget=day_request.budget,
+        currency=day_request.currency,
+        interests=day_request.interests,
+        travel_style=day_request.travel_style,
+    )
+    itinerary = await engine.generate_itinerary(trip_req)
+    verified = await geocoder.verify_itinerary(itinerary)
+    day = verified.days[0]
+    day.day_number = day_request.day_number
+    return day
