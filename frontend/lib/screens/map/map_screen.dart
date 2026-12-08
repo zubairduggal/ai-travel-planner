@@ -15,6 +15,7 @@ import '../../models/trip_model.dart';
 import '../../providers/trip_provider.dart';
 import '../../widgets/custom_button.dart';
 import '../../widgets/glass_container.dart';
+import '../../widgets/map_tile_layer.dart';
 
 /// Interactive OpenStreetMap screen usable both as a dedicated top-level Map tab
 /// (with optional [trip]) and pushed from ItineraryScreen (MFR-08, MFR-09),
@@ -79,10 +80,13 @@ class _MapScreenState extends State<MapScreen> {
 
     final initialTrip = widget.trip;
     if (_selectedOptionId != null && initialTrip != null) {
-      if (initialTrip.hotelOptions.any((h) => h.optionId == _selectedOptionId)) {
+      if (initialTrip.hotelOptions.any(
+        (h) => h.optionId == _selectedOptionId,
+      )) {
         _selectedOptionIsHotel = true;
-      } else if (initialTrip.diningOptions
-          .any((d) => d.optionId == _selectedOptionId)) {
+      } else if (initialTrip.diningOptions.any(
+        (d) => d.optionId == _selectedOptionId,
+      )) {
         _selectedOptionIsHotel = false;
       }
     }
@@ -271,11 +275,9 @@ class _MapScreenState extends State<MapScreen> {
     String placeName,
     String destination,
   ) async {
-    final uri = Uri.https(
-      'www.google.com',
-      '/search',
-      {'q': '$placeName $destination price'},
-    );
+    final uri = Uri.https('www.google.com', '/search', {
+      'q': '$placeName $destination price',
+    });
     try {
       final launched = await launchUrl(
         uri,
@@ -318,10 +320,7 @@ class _MapScreenState extends State<MapScreen> {
     );
   }
 
-  Widget _buildEmptyMap(
-    BuildContext context, {
-    required double bottomInset,
-  }) {
+  Widget _buildEmptyMap(BuildContext context, {required double bottomInset}) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
@@ -337,18 +336,9 @@ class _MapScreenState extends State<MapScreen> {
               initialZoom: 5.5,
             ),
             children: [
-              if (widget.showTileLayer)
-                TileLayer(
-                  urlTemplate:
-                      'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                  userAgentPackageName: 'com.numl.ai_travel_planner',
-                ),
+              if (widget.showTileLayer) buildBaseTileLayer(context),
               const MarkerLayer(markers: []),
-              const RichAttributionWidget(
-                attributions: [
-                  TextSourceAttribution('© OpenStreetMap contributors'),
-                ],
-              ),
+              buildMapAttribution(),
             ],
           ),
           // Floating Glass Header Pill
@@ -452,8 +442,7 @@ class _MapScreenState extends State<MapScreen> {
         _selectedCategory == 'all' || _selectedCategory == 'spots';
     final showHotels =
         _selectedCategory == 'all' || _selectedCategory == 'hotels';
-    final showFood =
-        _selectedCategory == 'all' || _selectedCategory == 'food';
+    final showFood = _selectedCategory == 'all' || _selectedCategory == 'food';
 
     final locatedSpots = showSpots
         ? _locatedActivitiesFor(currentDay)
@@ -465,8 +454,9 @@ class _MapScreenState extends State<MapScreen> {
         ? _locatedDiningFor(trip)
         : const <PlaceOptionModel>[];
 
-    final spotPoints =
-        locatedSpots.map((a) => LatLng(a.latitude!, a.longitude!)).toList();
+    final spotPoints = locatedSpots
+        .map((a) => LatLng(a.latitude!, a.longitude!))
+        .toList();
     final allVisiblePoints = <LatLng>[
       ...spotPoints,
       for (final h in locatedHotels) LatLng(h.latitude!, h.longitude!),
@@ -476,12 +466,12 @@ class _MapScreenState extends State<MapScreen> {
     final selectedOption = _resolveSelectedOption(trip);
     final initialCenter =
         (selectedOption != null && selectedOption.hasCoordinates)
-            ? LatLng(selectedOption.latitude!, selectedOption.longitude!)
-            : _computeCenterPoints(allVisiblePoints);
+        ? LatLng(selectedOption.latitude!, selectedOption.longitude!)
+        : _computeCenterPoints(allVisiblePoints);
     final initialZoom =
         (selectedOption != null && selectedOption.hasCoordinates)
-            ? 15.0
-            : (allVisiblePoints.length == 1 ? 14.0 : 12.5);
+        ? 15.0
+        : (allVisiblePoints.length == 1 ? 14.0 : 12.5);
     final topSafe = MediaQuery.of(context).padding.top;
     final totalVisiblePins =
         locatedSpots.length + locatedHotels.length + locatedFood.length;
@@ -513,8 +503,8 @@ class _MapScreenState extends State<MapScreen> {
                           _selectedCategory == 'hotels'
                               ? 'No verified hotel pins available'
                               : _selectedCategory == 'food'
-                                  ? 'No verified food pins available'
-                                  : 'No verified GPS pins for Day $activeDayNumber',
+                              ? 'No verified food pins available'
+                              : 'No verified GPS pins for Day $activeDayNumber',
                           style: theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w800,
                           ),
@@ -546,12 +536,7 @@ class _MapScreenState extends State<MapScreen> {
                 }),
               ),
               children: [
-                if (widget.showTileLayer)
-                  TileLayer(
-                    urlTemplate:
-                        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                    userAgentPackageName: 'com.numl.ai_travel_planner',
-                  ),
+                if (widget.showTileLayer) buildBaseTileLayer(context),
                 if (showSpots && spotPoints.length >= 2)
                   PolylineLayer(
                     polylines: [
@@ -578,7 +563,8 @@ class _MapScreenState extends State<MapScreen> {
                           child: _NumberedMarker(
                             number: i + 1,
                             color: _markerColor(locatedSpots[i].timeSlot),
-                            selected: _selectedActivity?.activityId ==
+                            selected:
+                                _selectedActivity?.activityId ==
                                 locatedSpots[i].activityId,
                           ),
                         ),
@@ -645,11 +631,7 @@ class _MapScreenState extends State<MapScreen> {
                       ),
                   ],
                 ),
-                const RichAttributionWidget(
-                  attributions: [
-                    TextSourceAttribution('© OpenStreetMap contributors'),
-                  ],
-                ),
+                buildMapAttribution(),
               ],
             ),
 
@@ -704,9 +686,7 @@ class _MapScreenState extends State<MapScreen> {
                             ),
                           )
                         else
-                          MintStatusPill(
-                            label: '$totalVisiblePins pins',
-                          ),
+                          MintStatusPill(label: '$totalVisiblePins pins'),
                       ],
                     ),
                   ),
@@ -806,10 +786,8 @@ class _MapScreenState extends State<MapScreen> {
                                     _selectedActivity!.title,
                                     maxLines: 2,
                                     overflow: TextOverflow.ellipsis,
-                                    style:
-                                        theme.textTheme.titleMedium?.copyWith(
-                                      fontWeight: FontWeight.w800,
-                                    ),
+                                    style: theme.textTheme.titleMedium
+                                        ?.copyWith(fontWeight: FontWeight.w800),
                                   ),
                                 ],
                               ),
@@ -1133,8 +1111,9 @@ class _PriceTagMarker extends StatelessWidget {
             ),
             boxShadow: [
               BoxShadow(
-                color: (isTripSelected ? AppTheme.coralPrimary : backgroundColor)
-                    .withValues(alpha: 0.42),
+                color:
+                    (isTripSelected ? AppTheme.coralPrimary : backgroundColor)
+                        .withValues(alpha: 0.42),
                 blurRadius: 10,
                 offset: const Offset(0, 3),
               ),
@@ -1372,7 +1351,9 @@ class _MapOptionComparisonCard extends StatelessWidget {
                         borderRadius: BorderRadius.circular(22),
                         boxShadow: [
                           BoxShadow(
-                            color: AppTheme.coralPrimary.withValues(alpha: 0.28),
+                            color: AppTheme.coralPrimary.withValues(
+                              alpha: 0.28,
+                            ),
                             blurRadius: 8,
                             offset: const Offset(0, 3),
                           ),
