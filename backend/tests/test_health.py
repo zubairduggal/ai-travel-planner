@@ -166,3 +166,21 @@ def test_response_schema_rejects_out_of_range_latitude():
     }
     with pytest.raises(ValidationError):
         TripItineraryResponseSchema(**payload)
+
+
+def test_production_config_warnings_flag_insecure_defaults() -> None:
+    from app.core.config import Settings
+    from app.main import production_config_warnings
+
+    insecure = Settings(_env_file=None, app_env="production")
+    assert len(production_config_warnings(insecure)) == 3
+
+    hardened = Settings(
+        _env_file=None,
+        app_env="production",
+        api_key="secret",
+        cors_allow_origins=["https://app.example.com"],
+        rate_limit_storage_uri="redis://localhost:6379/1",
+    )
+    assert production_config_warnings(hardened) == []
+    assert production_config_warnings(Settings(_env_file=None)) == []

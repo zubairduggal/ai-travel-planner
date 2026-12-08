@@ -219,3 +219,32 @@
 - **Security Check:** `backend/.env` remains strictly gitignored and is never committed to GitHub.
 
 ---
+
+---
+
+## Deploy-Readiness Audit (2026-12-08, branch `feat/travel-modes-and-real-comparisons`)
+- **Scope:** full backend + frontend review, automated scanners, secret scan, and deployment config review.
+- **Verified results (run on this machine):**
+  ```text
+  black --check app tests  -> clean
+  flake8 app tests         -> 0 errors
+  pytest --cov=app         -> 115 passed, 2 skipped | 92.76% coverage (gate 85%)
+  bandit -r app            -> 0 issues (low/medium/high)
+  pip-audit requirements   -> 1 advisory (diskcache, see below)
+  flutter analyze          -> No issues found
+  flutter test             -> 53 passed, 1 skipped
+  flutter build web --release -> success
+  secret scan (tracked files + full git history) -> no keys/keystores/.env committed
+  ```
+- **Issues found and fixed:**
+  1. **Dockerfile ignored `$PORT`** (hard-coded 8000 in `CMD` and `HEALTHCHECK`), which breaks PaaS hosts that inject a port. Now `sh -c "exec uvicorn ... --port ${PORT:-8000}"`; verified locally by starting the same command with `PORT=8123` (health 200, `/docs` 404 in production).
+  2. **Insecure production config was silent** except for a missing `API_KEY`. `app/main.py::production_config_warnings` now also warns on wildcard CORS and in-memory rate-limit storage (test added).
+  3. **Android release build was signed with debug keys** (`build.gradle.kts` TODO). It now uses `android/key.properties` when present (gitignored), and falls back to debug signing otherwise.
+- **Known residual risks / not verified:**
+  - **diskcache `PYSEC-2026-2447` / CVE-2025-69872 / GHSA-w8v5-vhqr-4h9v:** no fixed version exists upstream. Mitigated in code by `_NoPickleDisk` (pickle store/fetch rejected, only strings cached); exploitation additionally requires write access to the cache directory. Prefer `CACHE_BACKEND=redis` in production. Re-check when upstream publishes a fix.
+  - **Docker image build and Android release build were NOT verified in this session:** Docker Desktop's daemon was not running and no Android SDK is installed. The Dockerfile/Gradle edits are small but untested by a real build; the CI `docker-build` job will exercise the Dockerfile.
+  - **Client `API_KEY` is extractable** from a shipped app; it is an abuse barrier, not authentication of users.
+  - **Release builds default to localhost** unless `--dart-define=API_BASE_URL=...` is passed (documented in the README Deployment Checklist).
+  - Live OpenRouter/Nominatim/Overpass behavior was not re-tested in this session (only mocked tests ran).
+  - The untracked `PROJECT_AUDIT_HANDOVER_REPORT.md` claims 2 Gemini strings remain in the frontend; a grep of `frontend/lib` found none (the file is stale in that respect).
+

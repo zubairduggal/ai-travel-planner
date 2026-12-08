@@ -9,7 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from slowapi.errors import RateLimitExceeded
 
 from app.api.v1.router import api_router
-from app.core.config import get_settings
+from app.core.config import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.security import limiter, rate_limit_exceeded_handler
 from app.services.cache_service import _build_cache_service
@@ -44,14 +44,34 @@ APP_DESCRIPTION = (
 )
 
 
+def production_config_warnings(settings: Settings) -> list[str]:
+    """Return human-readable warnings about insecure production settings."""
+    if settings.app_env != "production":
+        return []
+    warnings: list[str] = []
+    if not settings.api_key:
+        warnings.append(
+            "API_KEY is not configured in production; protected endpoints are open."
+        )
+    if "*" in settings.cors_allow_origins:
+        warnings.append(
+            "CORS_ALLOW_ORIGINS allows every origin in production; "
+            "restrict it to your web client's origin."
+        )
+    if settings.rate_limit_storage_uri.startswith("memory://"):
+        warnings.append(
+            "RATE_LIMIT_STORAGE_URI is in-memory; limits reset on restart and are "
+            "not shared across workers/replicas. Use Redis when scaling out."
+        )
+    return warnings
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     """Application startup/shutdown lifecycle."""
     settings = get_settings()
-    if settings.app_env == "production" and not settings.api_key:
-        logger.warning(
-            "API_KEY is not configured in production; protected endpoints are open."
-        )
+    for warning in production_config_warnings(settings):
+        logger.warning(warning)
     try:
         yield
     finally:

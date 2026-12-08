@@ -58,3 +58,32 @@ Optional overrides at runtime via `--dart-define`:
 - `API_BASE_URL` (defaults to `http://10.0.2.2:8000` on Android, `http://127.0.0.1:8000` on Web/iOS/Desktop)
 - `API_KEY` (optional `X-API-Key` header value)
 - `RUN_LIVE_E2E=true` (enables `frontend/test/live_backend_e2e_test.dart` against a running local backend)
+
+## Deployment Checklist
+
+**Backend (Docker, `backend/Dockerfile`)** — the container listens on `$PORT` (default `8000`). Set these environment variables on the host:
+
+| Variable | Production value |
+| :--- | :--- |
+| `APP_ENV` | `production` (disables `/docs`, `/redoc`, `/openapi.json`) |
+| `OPENROUTER_API_KEY` | your key (required for generation) |
+| `API_KEY` | strong secret; clients must send it as `X-API-Key` |
+| `CORS_ALLOW_ORIGINS` | JSON array, e.g. `["https://app.example.com"]` (default `*` logs a warning) |
+| `TRUST_PROXY_HEADERS` | `true` only behind a trusted reverse proxy |
+| `RATE_LIMIT_STORAGE_URI` / `CACHE_BACKEND` / `REDIS_URL` | Redis when running more than one worker/replica |
+
+The server logs a startup warning for each insecure production setting above. Serve it over HTTPS (Android release builds block cleartext `http://`).
+
+**Frontend** — release builds must be given the backend URL, otherwise they fall back to localhost defaults:
+
+```powershell
+flutter build web --release --dart-define=API_BASE_URL=https://api.example.com --dart-define=API_KEY=<same as backend API_KEY>
+flutter build appbundle --release --dart-define=API_BASE_URL=https://api.example.com --dart-define=API_KEY=<same as backend API_KEY>
+```
+
+Note: `API_KEY` compiled into a client app can be extracted from it; treat it as a coarse abuse barrier, not a user credential.
+
+**Android signing** — create `frontend/android/key.properties` (gitignored) with `storeFile`, `storePassword`, `keyAlias`, `keyPassword`. Without it, release builds fall back to debug signing and are **not** Play Store-uploadable.
+
+**Firebase** — `google-services.json` / `GoogleService-Info.plist` are gitignored and must be added locally for Firebase Auth/Crashlytics; without them the app runs in Guest mode.
+
