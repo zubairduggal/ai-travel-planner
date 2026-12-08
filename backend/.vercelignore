@@ -1,0 +1,15 @@
+.venv/
+venv/
+.env
+.env.*
+!.env.example
+.cache/
+.pytest_cache/
+.coverage
+htmlcov/
+__pycache__/
+*.py[cod]
+tests/
+reports.md
+Dockerfile
+.dockerignore

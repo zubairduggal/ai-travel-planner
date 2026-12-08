@@ -87,3 +87,10 @@ Note: `API_KEY` compiled into a client app can be extracted from it; treat it as
 
 **Firebase** — `google-services.json` / `GoogleService-Info.plist` are gitignored and must be added locally for Firebase Auth/Crashlytics; without them the app runs in Guest mode.
 
+### Vercel deployment (verified 2026-12-09)
+
+- **Backend** (`backend/`, project `ai-travel-planner-api`): Vercel's zero-config FastAPI detection finds `app/main.py`. Vercel installs from `pyproject.toml` (not `requirements.txt`) and requires Python 3.12 (`backend/.python-version`); `tests/test_dependency_sync.py` keeps `pyproject.toml` dependencies equal to `requirements.txt`. Do **not** add a catch-all rewrite to `/api/index` - it is unnecessary here.
+- **Env vars (Production):** `APP_ENV=production`, `API_KEY`, `CACHE_BACKEND=memory`, `TRUST_PROXY_HEADERS=true`, `CORS_ALLOW_ORIGINS=["<frontend origin>"]`, and `OPENROUTER_API_KEY` (set in the dashboard). Memory cache/rate limits are per-instance on serverless; use Redis to share them.
+- **Frontend** (project `ai-travel-planner-web`): build with `--dart-define=API_BASE_URL=<backend url> --dart-define=API_KEY=<key>`, then deploy `frontend/build/web` as a static site with an SPA fallback rewrite to `index.html`.
+- **Windows/Git Bash gotcha:** `vercel curl /path` gets rewritten to a `C:/...` path; set `MSYS_NO_PATHCONV=1`.
+

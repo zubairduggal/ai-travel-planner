@@ -248,3 +248,9 @@
   - Live OpenRouter/Nominatim/Overpass behavior was not re-tested in this session (only mocked tests ran).
   - The untracked `PROJECT_AUDIT_HANDOVER_REPORT.md` claims 2 Gemini strings remain in the frontend; a grep of `frontend/lib` found none (the file is stale in that respect).
 
+## Vercel Deployment (2026-12-09)
+- Backend `https://ai-travel-planner-api.vercel.app` and frontend `https://ai-travel-planner-web-neon.vercel.app` deployed from this branch.
+- **Root cause of the 404s on the third-party deployment's pattern:** not reproducible here; on this project the real first failure was `ModuleNotFoundError: No module named 'fastapi'` because Vercel installs from `pyproject.toml`, which had no `[project].dependencies`. Fixed by mirroring `requirements.txt` there (guarded by a test). Vercel's runtime also requires Python >= 3.12, so the app runs on 3.12 there while local gates ran on 3.11.9.
+- **Verified live:** `/api/v1/health` 200 with security headers; `/docs` and `/openapi.json` 404 (production); CORS allows only the frontend origin; `/api/v1/weather` 401 without/with wrong key and 200 with the key; frontend `/` and JS bundle 200.
+- **Not verified:** itinerary generation (needs `OPENROUTER_API_KEY` in the Vercel dashboard), the UI in a real browser, and the app under Python 3.12 beyond the endpoints above. The `API_KEY` is embedded in the public web bundle (extractable) - it is an abuse barrier only.
+
